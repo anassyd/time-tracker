@@ -1,0 +1,4 @@
+# AI-assistant tooling (skills, agents, rules) is not application code: keep it out of GitHub's language stats.
+.agents/** linguist-vendored
+.claude/** linguist-vendored
+.codex/** linguist-vendored
