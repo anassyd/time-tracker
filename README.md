@@ -11,10 +11,22 @@ Mobile time clock · REST API · admin dashboard: one connected system.
 
 Both apps ship in **English and Arabic** (full RTL layout), with dark and light themes.
 
-## Videos
+## Architecture
 
-- Walkthrough (4–5 min): _link to be added_
-- Strength Showcase (2–3 min): _link to be added_
+```mermaid
+flowchart LR
+  M[Mobile app<br/>Expo] -- REST + JWT --> A[Fastify API]
+  D[Admin dashboard<br/>React] -- REST + JWT --> A
+  D -- Auth, Realtime --> S
+  A -- caller's JWT, RLS --> S[(Supabase<br/>Postgres + Auth + Storage)]
+```
+
+- **Row Level Security everywhere:** the API verifies the Supabase JWT (JWKS) and forwards each caller's own JWT to Supabase, so RLS applies to every query. Roles (`employee`, `admin`) come from the `app_role` claim added by a Custom Access Token Hook.
+- **Business writes run in Postgres functions** (`clock_in`, `clock_out`, `start_break`, `end_break`, `correct_entry`, `approve_entry`). They take server timestamps, apply the break rules at clock-out, and run as one transaction. Partial unique indexes enforce **one open entry per user** and **one running break per entry**, even under races.
+- **One read model:** worked, break, overtime and late minutes come from a single `security_invoker` view, so the mobile app, the dashboard and the CSV export always show the same numbers.
+- **Live board:** the dashboard uses Supabase Realtime only as a change signal and refetches through the API, so live data still passes RLS.
+- **One contract:** request/response schemas and error codes live in `shared/` (Zod) and are used by the API and both clients.
+- Avatars and CSV exports live in private Storage buckets. Design notes: [`docs/PLAN.md`](docs/PLAN.md) · decisions for spec gaps: [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
 ## Demo credentials (after `npm run seed`)
 
@@ -55,12 +67,6 @@ npm run dev:mobile       # Expo dev server; scan the QR code with Expo Go
 ```
 
 Local ports: Supabase API `55321`, Postgres `55322`, Studio `55323`, Mailpit (password-reset emails) `55324`, API `3000`, dashboard `5173`.
-
-## Architecture in one paragraph
-
-Clients never write time data directly. The API verifies the Supabase JWT (JWKS) and the `app_role` claim added by a Custom Access Token Hook, then calls Supabase **with the caller's own JWT**, so Row Level Security applies to every query. All writes with invariants run in Postgres functions (`clock_in`, `clock_out`, `start_break`, `end_break`, `correct_entry`, `approve_entry`). They take server timestamps, and partial unique indexes enforce **one open entry per user** and **one running break per entry** even under races. Worked, break, overtime and late minutes come from one `security_invoker` view, so the mobile app, the dashboard and the CSV export always show the same numbers. Avatars and CSV exports live in private Storage buckets.
-
-Design notes: [`docs/PLAN.md`](docs/PLAN.md) · decisions for spec gaps: [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
 ## Checks
 
