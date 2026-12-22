@@ -1,0 +1,37 @@
+# Decisions
+
+- D-01 — Roles `employee` and `admin`; "manager" accounts are `admin` (G-01) — spec lists employee vs admin/manager with identical permissions.
+- D-02 — Late = clock-in more than 5 min after the linked shift's `planned_start` (`public.late_grace_minutes()`, G-02) — spec gives no threshold.
+- D-03 — Overtime per entry = worked minutes beyond the shift's planned duration, or beyond 8 h with no shift (`public.default_shift_minutes()`, G-03) — spec gives no definition.
+- D-04 — Break rules at clock-out: running break is ended, missing required minutes of the highest matching rule go to the extension column `time_entries.auto_break_minutes` (G-04) — keeps real breaks separate from deducted ones.
+- D-05 — Clock-in without a shift is allowed; today's shift with the nearest `planned_start` is linked (G-05).
+- D-06 — Cancelling a shift = `PATCH /shifts/:id {status:'cancelled'}`; extension column `shifts.status` (G-06).
+- D-07 — Entry status flow pending/corrected → approved; corrected entries can be corrected again; only closed entries can be approved (G-07).
+- D-08 — Extra read-only route `GET /break-rules` so the mobile app can show the rules in-app (spec requirement without a route).
+- D-09 — Facility timezone `Africa/Cairo` in `public.app_timezone()` (G-09); weeks start Monday (Postgres `date_trunc('week')`).
+- D-10 — Error shape `{statusCode,error,message}` + optional `code`/`details` (G-10).
+- D-11 — Private buckets `avatars` (own folder per user) and `exports` (admin only); `PUT /auth/me/avatar`; avatar URLs are signed (G-11).
+- D-12 — No `/auth/refresh` or `/auth/logout`; client logs out on token expiry (G-08).
+- D-13 — Derived minutes (worked, break, overtime, late) computed in the `time_entry_details` view with `security_invoker = true`, so RLS still applies and every client gets the same numbers.
+- D-14 — SQL business functions use `now()` internally and take no timestamp parameters — clients can call RPCs directly with their JWT, so a "now" parameter would let them forge times.
+- D-15 — Seed data via `backend/scripts/seed.ts` (service role, Auth admin API) instead of `seed.sql` — users must be created through Auth; `db.seed.enabled = false`.
+- D-16 — Local Supabase runs on ports 553xx (not the 543xx defaults) — another local Supabase project on this machine already uses 543xx.
+- D-17 — TypeScript ~6.0 and React 19.3 across all workspaces — pinned by Expo SDK 58; one hoisted copy avoids duplicate React.
+- D-18 — `shared/` is compiled to ESM `dist/` (tsc) and consumed as `@time-tracker/shared` — works for Node, Vite and Metro alike.
+- D-19 — Dashboard reads the employee list directly from `profiles` with supabase-js (admin RLS) — the spec route table has no employees route.
+- D-20 — Realtime "who is clocked in" board: dashboard subscribes to `time_entries`/`breaks` changes and refetches via the API.
+- D-21 — `GET /shifts` without filters returns the current week (Mon–Sun, Cairo) and hides cancelled shifts unless `includeCancelled=true`; `GET /shifts/my` includes cancelled shifts with their status — simplest useful defaults.
+- D-22 — Action routes (clock-in/out, breaks, approve) accept no body or `{}` only; an empty JSON body is treated as `{}` — clients often send `Content-Type: application/json` with no body.
+- D-23 — Added error codes `CONFLICT` (409, generic unique violation) and `PAYLOAD_TOO_LARGE` (413, avatar > 2 MB) to `shared/src/errors.ts` — needed by the error mapper.
+- D-24 — Swagger JSON only (`GET /docs/json` when `SWAGGER_ENABLED=true`); no Swagger UI package — avoids an extra dependency.
+- D-25 — Password reset links open the dashboard's public `/reset-password` page (for employees too); Supabase `additional_redirect_urls` allows `http://localhost:5173/**` — the mobile app has no web view for setting a password.
+- D-26 — Shift location presets (Main Branch, Warehouse, Downtown Store) are stored in English; only the UI labels are translated — keeps data and reports language-neutral.
+- D-27 — The CSV export uses English column headers whatever the UI language — the report contract has no language parameter, and English CSV opens cleanly in any spreadsheet.
+- D-28 — Mobile RTL: every screen root sets the Yoga `direction` style from the chosen language (instant flip, start/end styles only), and `I18nManager.forceRTL` is updated for native navigators on the next launch — `expo-updates` isn't installed, so there's no in-app reload; the Profile tab shows a restart hint.
+- D-29 — Mobile language and theme preferences persist in SecureStore (keys `tt.language`, `tt.theme`, separate from the token keys) — no AsyncStorage dependency is installed.
+- D-30 — Mobile tabs use Expo Router `NativeTabs` with SF Symbols / Material Symbols via `expo-symbols` (already in the template) — no icon font dependency.
+- D-31 — Mobile toasts are an in-house Zustand + Reanimated component — avoids a toast dependency.
+- D-32 — Employee management (owner request, beyond the spec): `GET /employees`, `POST /employees` (name + email + weekly hours; Supabase invite email, the employee sets their own password), `DELETE /employees/:id` (employees only, never admins or yourself; cascades to shifts, entries, breaks and avatar files). Responses never contain passwords. The service-role key is used only for the Auth-admin invite/delete calls, after the admin guard and an RLS-checked lookup with the caller's JWT — no password is ever chosen, sent or shown by an admin.
+- D-33 — Dashboard restyled to the owner's glassmorphism reference (later: no outer frame, the glass surface fills the whole page — owner request) on shadcn/ui (Radix + cva, primitives in src/components/shadcn because Windows' case-insensitive FS would collide with the app wrappers in src/components/ui); recharts via shadcn Chart — owner request. New deps: `radix-ui` (unified Radix primitives for shadcn), `class-variance-authority` + `clsx` + `tailwind-merge` (shadcn variants / cn), `recharts` (shadcn Chart), `cmdk` (shadcn Command search palette, Ctrl+K), `tw-animate-css` (shadcn Tailwind v4 animations), `@fontsource-variable/inter` + `@fontsource/ibm-plex-sans-arabic` (self-hosted Latin/Arabic fonts); shadcn ChartStyle replaced by CSS variables on the style prop (no dangerouslySetInnerHTML).
+- D-34 — Mobile restyled to match the dashboard glass look (expo-linear-gradient background, expo-blur cards with reduced-transparency fallback) — owner request.
+- D-35 — Employee edit + leaves (owner request, beyond the spec): `PATCH /employees/:id` (name, weekly target; via SECURITY DEFINER `update_employee` with an admin check, because `weekly_target_hours` isn't column-granted to employees); new table `leaves` (`vacation` / `sick` / `permission` / `excuse`, inclusive date range, optional note, `created_by`) with RLS (own-or-admin read, admin-only writes) and `GET/POST /leaves`, `PATCH/DELETE /leaves/:id` (admin). No overlapping leaves per employee (`LEAVE_OVERLAP`, 409). A leave is informational: it doesn't change late/overtime calculations or reports yet. Migration `20261222090000_employee_edit_and_leaves.sql`.

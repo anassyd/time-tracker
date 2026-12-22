@@ -1,0 +1,17 @@
+{
+  "name": "time-tracker",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": ["shared", "backend", "dashboard", "mobile"],
+  "scripts": {
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present",
+    "db:start": "npm run db:start -w backend",
+    "db:reset": "npm run db:reset -w backend",
+    "seed": "npm run seed -w backend",
+    "dev:api": "npm run dev -w backend",
+    "dev:dashboard": "npm run dev -w dashboard",
+    "dev:mobile": "npm run start -w mobile"
+  },
+  "engines": { "node": ">=20.19" }
+}
